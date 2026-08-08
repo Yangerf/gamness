@@ -1,0 +1,71 @@
+(()=>{"use strict";
+const C=document.getElementById("world"),ctx=C.getContext("2d"),W=1280,H=720;
+const keys={up:false,down:false,left:false,right:false,e:false};
+const initial={x:170,y:570,zone:"lab",chapter:0,energy:100,massMode:false,gravity:false,power:false,door:false,secret:false,choices:[],flags:{},end:null};
+let s=Object.assign(initial,Save.load()||{}),paused=false,modal=false,last=performance.now(),hintTimer=0;
+const zones={
+lab:{name:"СЕКТОР A-01",w:2100,h:1300},
+city:{name:"ПОДЗЕМНЫЙ ГОРОД",w:2600,h:1500}
+};
+let cam={x:0,y:0};
+const walls=[
+{x:0,y:0,w:2100,h:35},{x:0,y:1265,w:2100,h:35},{x:0,y:0,w:35,h:1300},{x:2065,y:0,w:35,h:1300},
+{x:300,y:100,w:900,h:35},{x:300,y:100,w:35,h:400},{x:1200,y:100,w:35,h:400},
+{x:500,y:500,w:700,h:35},{x:500,y:500,w:35,h:500},{x:1200,y:500,w:35,h:500},
+{x:300,y:900,w:900,h:35},{x:300,y:900,w:35,h:300},{x:1200,y:900,w:35,h:300},
+{x:1450,y:250,w:35,h:750},{x:1750,y:250,w:35,h:750}
+];
+const objects=[
+{x:160,y:170,r:30,type:"console",label:"ТЕРМИНАЛ"},
+{x:1040,y:220,r:30,type:"note",label:"ЗАПИСКА"},
+{x:700,y:700,r:35,type:"crate",label:"ЯЩИК"},
+{x:1050,y:1040,r:28,type:"generator",label:"ГЕНЕРАТОР"},
+{x:1570,y:600,r:30,type:"door",label:"ДВЕРЬ"},
+{x:1900,y:600,r:30,type:"exit",label:"ЛИФТ"},
+{x:1650,y:300,r:28,type:"memory",label:"КАПСУЛА"}
+];
+function save(){Save.write(s)}
+function showHint(t){const e=document.getElementById("hint");e.textContent=t;e.style.opacity=1;clearTimeout(hintTimer);hintTimer=setTimeout(()=>e.style.opacity=0,1800)}
+function say(title,text,buttons=[["Продолжить",closeModal]]){modal=true;document.getElementById("modalBox").innerHTML=`<button class="close" onclick="window.G.close()">×</button><h2>${title}</h2><p>${text}</p><div id="choices"></div>`;let q=document.getElementById("choices");buttons.forEach(([t,fn])=>{let b=document.createElement("button");b.className="choice";b.textContent=t;b.onclick=()=>fn();q.appendChild(b)});document.getElementById("modal").style.display="flex"}
+function closeModal(){modal=false;document.getElementById("modal").style.display="none";save()}
+window.G={close:closeModal};
+function interact(){
+ let nearest=null,nd=85;for(const o of objects){if(o.type==="door"&&s.door)continue;let d=Math.hypot(s.x-o.x,s.y-o.y);if(d<nd){nearest=o;nd=d}}
+ if(!nearest){showHint("Здесь нечего использовать.");return}
+ switch(nearest.type){
+ case"console":if(!s.flags.intro){s.flags.intro=true;s.chapter=1;save();say("ТЕРМИНАЛ","Система запускается после 17 лет простоя.\n\nНа экране появляется: «ОБЪЕКТ №7, ты снова проснулся.»\n\nТы не помнишь никакого объекта №7.",[["Проверить журнал",()=>{s.flags.log=true;save();say("ЖУРНАЛ","Последняя запись: «Если он проснётся, НЕ рассказывать ему о поверхности.»");}],["Закрыть",closeModal]])}else say("ТЕРМИНАЛ","ДОСТУП: ограничен.\n\nКоманда ZERO: изменение локальной физики.\n\nДоступны модули: гравитация, масса.",[["Продолжить",closeModal]]);break;
+ case"note":s.flags.note=true;save();say("ЗАПИСКА","«Тебе покажется, что комплекс пуст. Это ложь.\n\nГенератор находится в нижнем секторе.\n\nЕсли он работает — кто-то ещё здесь.»");break;
+ case"crate":if(!s.massMode){say("ЯЩИК","Он слишком тяжёлый. На стене рядом написано: «МАССА — ПЕРЕМЕННАЯ».");}else{showHint("Масса ящика уменьшена. Ты сдвигаешь его.");s.secret=true;s.flags.crate=true;save();say("ЗА ЯЩИКОМ","Ты находишь маленький металлический жетон.\n\nНа нём выгравировано: «№7».\n\nВ памяти всплывает лицо, которого ты не знаешь.");}break;
+ case"generator":if(!s.flags.note){showHint("Сначала найди записку.");}else if(!s.power){s.power=true;s.energy=100;save();say("ГЕНЕРАТОР","Ты запускаешь питание.\n\nПо всему комплексу включается аварийный свет.\n\nИ где-то далеко слышится металлический удар.",[["Идти дальше",closeModal]])}else showHint("Генератор работает.");break;
+ case"door":if(!s.power){showHint("Электропитание отсутствует.");}else if(!s.massMode){showHint("На панели: «ТРЕБУЕТСЯ ZERO / МАССА».");}else{s.door=true;s.chapter=2;save();say("ДВЕРЬ","Дверь открывается.\n\nЗа ней нет лаборатории.\n\nТам виден город.",[["Войти",()=>{s.zone="city";s.x=220;s.y=720;save();closeModal()}]])}break;
+ case"exit":if(s.zone==="lab"){showHint("Лифт не отвечает.");}else cityExit();break;
+ case"memory":memory();break;
+ }
+}
+function memory(){if(!s.flags.crate){showHint("Капсула заблокирована.");return}s.flags.memory=true;save();say("КАПСУЛА","Внутри — фотография.\n\nНа ней ты стоишь рядом с десятками людей.\n\nНо на обороте написано: «Эксперимент №7. Единственный успешный.»\n\nТеперь ты понимаешь: ты не пациент.",[["Вспомнить",()=>{s.flags.recall=true;save();say("ВОСПОМИНАНИЕ","Ты сам создал ZERO.\n\nТы хотел создать устройство, способное менять локальные законы физики.\n\nНо эксперимент пошёл дальше.\n\nZERO начал менять не объекты.\n\nОн начал менять реальность.",[["Дальше",closeModal]])}]])}
+function cityExit(){if(!s.flags.memory){say("ЛИФТ","На панели мигает: «ПРОТОКОЛ НЕ ЗАВЕРШЁН»");return}s.end="truth";save();say("ФИНАЛ: НУЛЕВАЯ ТОЧКА","Лифт поднимается.\n\nДвери открываются на поверхность.\n\nНад городом нет неба — только белое поле.\n\nНа нём появляется текст:\n\n«ТЫ НЕ ВЫШЕЛ ИЗ ЭКСПЕРИМЕНТА.\nТЫ ВЫШЕЛ ИЗ МОДЕЛИ.»\n\nЭкран темнеет.\n\nПоследняя строка:\n«Хочешь узнать, кто находится по ту сторону?»",[["Да",()=>{s.end="real";save();say("ПОСЛЕДНЯЯ ЗАПИСЬ","«Это был ты.\n\nИ ты только что запустил новую симуляцию.»\n\nПРОТОКОЛ: НУЛЬ — ЦИКЛ 2.",[["Начать заново",restart]])}],["Нет",()=>{s.end="escape";save();say("ФИНАЛ: ПОБЕГ","Ты закрываешь глаза.\n\nКогда открываешь их, находишься в своей комнате.\n\nНа компьютере открыт файл:\n\nZERO.exe\n\nОн уже запущен.",[["Начать заново",restart]])}]])}
+function restart(){Save.reset();location.reload()}
+function draw(){
+ ctx.clearRect(0,0,W,H);let z=zones[s.zone],ox=cam.x,oy=cam.y;
+ ctx.fillStyle=s.zone==="lab"?"#111820":"#10151a";ctx.fillRect(0,0,W,H);ctx.save();ctx.translate(-ox,-oy);
+ let tile=55;for(let x=0;x<z.w;x+=tile)for(let y=0;y<z.h;y+=tile){ctx.fillStyle=((x/tile+y/tile)%2)?"#131c24":"#111920";ctx.fillRect(x,y,tile-2,tile-2)}
+ for(const w of walls){ctx.fillStyle="#27323b";ctx.fillRect(w.x,w.y,w.w,w.h)}
+ if(s.zone==="city"){ctx.fillStyle="#202a30";ctx.fillRect(0,250,2600,45);ctx.fillRect(0,1050,2600,45);for(let i=0;i<12;i++){ctx.fillStyle="#1a2329";ctx.fillRect(250+i*190,390,120,400)}}
+ if(s.zone==="lab")objects.forEach(drawObj);
+ else{drawCityObjects()}
+ drawPlayer();drawLighting();ctx.restore();
+}
+function drawObj(o){if(o.type==="door"&&s.door)return;ctx.save();ctx.translate(o.x,o.y);ctx.fillStyle=o.type==="generator"?"#8b6b2f":o.type==="crate"?"#765431":"#3a4853";ctx.fillRect(-o.r,-o.r,o.r*2,o.r*2);ctx.fillStyle="#d6e0e7";ctx.font="11px Arial";ctx.textAlign="center";ctx.fillText(o.label,0,o.r+16);ctx.restore()}
+function drawCityObjects(){ctx.fillStyle="#56606a";ctx.fillRect(1840,540,120,320);ctx.fillStyle="#a8d2ed";ctx.fillRect(1870,570,60,80);ctx.fillStyle="#d4a84c";ctx.fillRect(180,660,80,120);ctx.fillStyle="#fff";ctx.font="14px Arial";ctx.fillText("ЛИФТ",1860,890)}
+function drawPlayer(){ctx.fillStyle="#dbe8f0";ctx.beginPath();ctx.arc(s.x,s.y-17,14,0,Math.PI*2);ctx.fill();ctx.fillStyle="#6c9bc1";ctx.fillRect(s.x-12,s.y-4,24,30);ctx.fillStyle="#111";ctx.fillRect(s.x-5,s.y-20,3,3);ctx.fillRect(s.x+3,s.y-20,3,3)}
+function drawLighting(){let g=ctx.createRadialGradient(s.x,s.y,20,s.x,s.y,260);g.addColorStop(0,"#ffffff22");g.addColorStop(.55,"#00000022");g.addColorStop(1,"#000000aa");ctx.fillStyle=g;ctx.beginPath();ctx.arc(s.x,s.y,260,0,Math.PI*2);ctx.fill()}
+function update(dt){if(paused||modal)return;let dx=(keys.right?1:0)-(keys.left?1:0),dy=(keys.down?1:0)-(keys.up?1:0);if(dx||dy){let l=Math.hypot(dx,dy);let speed=190*(s.gravity?.8:1);let np=Physics.moveCircle({x:s.x,y:s.y},dx/l*speed*dt,dy/l*speed*dt,16,walls);s.x=np.x;s.y=np.y;if(s.energy>0)s.energy=Math.max(0,s.energy-dt*.6)}if(keys.e){keys.e=false;interact()}let z=zones[s.zone];cam.x=Physics.clamp(s.x-W/2,0,z.w-W);cam.y=Physics.clamp(s.y-H/2,0,z.h-H)}
+function hud(){document.getElementById("zone").textContent=zones[s.zone].name;document.getElementById("objective").textContent=s.zone==="lab"?(!s.flags.intro?"Найди терминал.":!s.flags.note?"Найди записку.":!s.power?"Запусти генератор.":!s.massMode?"Найди способ изменить массу.":!s.door?"Открой странную дверь.":"Войди в город."):(!s.flags.memory?"Найди капсулу памяти.":"Найди выход из города.");}
+function loop(t){let dt=Math.min(.035,(t-last)/1000);last=t;update(dt);draw();hud();requestAnimationFrame(loop)}
+document.addEventListener("keydown",e=>{let k=e.key.toLowerCase();if(k==="w"||e.key==="ArrowUp")keys.up=true;if(k==="s"||e.key==="ArrowDown")keys.down=true;if(k==="a"||e.key==="ArrowLeft")keys.left=true;if(k==="d"||e.key==="ArrowRight")keys.right=true;if(k==="e")keys.e=true;if(k==="escape"){paused=!paused;showHint(paused?"Пауза":"Продолжить")}});document.addEventListener("keyup",e=>{let k=e.key.toLowerCase();if(k==="w"||e.key==="ArrowUp")keys.up=false;if(k==="s"||e.key==="ArrowDown")keys.down=false;if(k==="a"||e.key==="ArrowLeft")keys.left=false;if(k==="d"||e.key==="ArrowRight")keys.right=false});
+document.querySelectorAll("#controls button[data-k]").forEach(b=>{let k=b.dataset.k;b.addEventListener("pointerdown",e=>{e.preventDefault();keys[k]=true});["pointerup","pointercancel","pointerleave"].forEach(v=>b.addEventListener(v,e=>{e.preventDefault();keys[k]=false}) )});document.getElementById("touchE").addEventListener("pointerdown",e=>{e.preventDefault();keys.e=true});
+document.getElementById("pauseBtn").onclick=()=>{paused=!paused;showHint(paused?"Пауза":"Продолжить")};
+window.addEventListener("blur",()=>Object.keys(keys).forEach(k=>keys[k]=false));window.addEventListener("beforeunload",save);
+document.addEventListener("keydown",e=>{if(e.key==="m"){s.massMode=!s.massMode;showHint(s.massMode?"ZERO: масса изменена":"ZERO: обычная масса");save()}if(e.key==="g"){s.gravity=!s.gravity;showHint(s.gravity?"ZERO: гравитация изменена":"ZERO: обычная гравитация");save()}});
+save();requestAnimationFrame(loop);
+})();
