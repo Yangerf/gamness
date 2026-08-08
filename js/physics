@@ -1,0 +1,1 @@
+window.Physics={clamp(v,a,b){return Math.max(a,Math.min(b,v))},dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)},moveCircle(p,dx,dy,r,rects){let nx=p.x+dx,ny=p.y+dy;for(const o of rects){let cx=Physics.clamp(nx,o.x,o.x+o.w),cy=Physics.clamp(ny,o.y,o.y+o.h);if(Math.hypot(nx-cx,ny-cy)<r){return p}}return{x:nx,y:ny}}};
