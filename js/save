@@ -1,0 +1,1 @@
+window.Save={key:"protocol_zero_v1",load(){try{return JSON.parse(localStorage.getItem(this.key))||null}catch(e){return null}},write(s){try{localStorage.setItem(this.key,JSON.stringify(s))}catch(e){}},reset(){localStorage.removeItem(this.key)}};
