@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>ПРОТОКОЛ: НУЛЬ</title>
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+<div id="game">
+  <canvas id="world" width="1280" height="720"></canvas>
+  <div id="hud">
+    <div class="topbar"><b>ПРОТОКОЛ: НУЛЬ</b><span id="zone">СЕКТОР A-01</span><span id="objective">Найти выход из лаборатории</span></div>
+    <div id="hint"></div>
+    <div id="interact">E — взаимодействовать</div>
+    <div id="controls"><button data-k="up">▲</button><button data-k="left">◀</button><button data-k="down">▼</button><button data-k="right">▶</button><button id="touchE">E</button></div>
+    <button id="pauseBtn">Ⅱ</button>
+  </div>
+  <div id="modal"><div class="box" id="modalBox"></div></div>
+</div>
+<script src="js/physics.js"></script>
+<script src="js/save.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
